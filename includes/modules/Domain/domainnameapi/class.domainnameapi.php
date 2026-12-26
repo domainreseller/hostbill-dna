@@ -1009,7 +1009,7 @@ class domainnameapi extends DomainModule implements  DomainModuleContacts, Domai
             $result['total'] = $response["TotalCount"];
 
             foreach ($response["data"]["Domains"] as $res) {
-                $domain = isset($res["DomainName"]) ? $res["DomainName"] : '';
+                $domain = $res["DomainName"] ?? '';
                 if ($domain) {
                     if ($res["Status"] == "Active") {
                         $result[] =['name'=> $domain];
