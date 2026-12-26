@@ -221,7 +221,7 @@ class domainnameapi extends DomainModule implements  DomainModuleContacts, Domai
         }
 
 
-        $result = $this->dna()->RegisterWithContactInfo($domain,$period,$contacts,$nameservers,$idprotection,$privacy,$additional);
+        $result = $this->dna()->RegisterWithContactInfo($domain,$period,$contacts,$nameservers,$idprotection,$privacy,$additional,$this->_trusteeRequired($this->options['tld']));
 
         if ($result["result"] == "OK") {
 
@@ -259,7 +259,7 @@ class domainnameapi extends DomainModule implements  DomainModuleContacts, Domai
         $epp    = $this->options['epp_code'];
         $year   = $this->options['numyears'];
 
-         $result = $this->dna()->Transfer($domain,$epp,$year);
+         $result = $this->dna()->Transfer($domain,$epp,$year,[],$this->_trusteeRequired($this->options['tld']));
 
         if ($result["result"] == "OK") {
 
@@ -1045,9 +1045,19 @@ class domainnameapi extends DomainModule implements  DomainModuleContacts, Domai
                 continue;
             }
 
+            $row = $this->_withTrusteeFee($row);
+            if ($row === null) {
+                continue;
+            }
+
+            $currency = $this->_priceCurrency($row);
+            if ($currency === null) {
+                continue;
+            }
+
             foreach (range($row['minperiod'], $row['maxperiod']) as $period) {
 
-                $result['USD'][$row["tld"]][$period] = [
+                $result[$currency][$row["tld"]][$period] = [
                     'period'   => $period,
                     'register' => number_format($row["pricing"]["registration"][$period], 2, '.', ''),
                     'transfer' => number_format($row["pricing"]["transfer"][1]*$period, 2, '.', ''),
@@ -1060,6 +1070,91 @@ class domainnameapi extends DomainModule implements  DomainModuleContacts, Domai
         return $result;
     }
 
+
+    /**
+     * The currency the prices of a TLD are in, e.g. "USD" or "TRY". The API converts the list to
+     * USD, but a price it has no exchange rate for comes back in its own currency.
+     *
+     * Returns null when the currency is missing or the prices are in different currencies:
+     * HostBill takes one currency for all prices of a TLD.
+     */
+    private function _priceCurrency($row)
+    {
+        $currency = null;
+
+        foreach (['registration', 'renew', 'transfer', 'restore'] as $type) {
+            if (empty($row['pricing'][$type]) || max($row['pricing'][$type]) <= 0) {
+                continue; // a price of 0 means the operation is not sold
+            }
+
+            $code = isset($row['currencies'][$type]) ? strtoupper(trim($row['currencies'][$type])) : '';
+            if ($code === '' || ($currency !== null && $code !== $currency)) {
+                return null;
+            }
+            $currency = $code;
+        }
+
+        return $currency === null ? 'USD' : $currency; // no price at all: every amount is 0
+    }
+
+    /**
+     * Whether the TLD can only be sold with the trustee service (currently .ru and .su). The API
+     * refuses a registration or transfer on these TLDs without it, and refuses a transfer with it
+     * on any other. When the TLD list cannot be read, false is returned and the API decides.
+     */
+    private function _trusteeRequired($tld)
+    {
+        $tld      = strtolower(trim($tld, ' .'));
+        $response = $this->dna()->GetTldList(999);
+
+        foreach (isset($response['data']) ? $response['data'] : [] as $row) {
+            if (!empty($row['trusteerequired']) && strtolower(trim($row['tld'], ' .')) === $tld) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Adds the trustee fee to the registration, renewal and transfer prices of a TLD that can
+     * only be sold with the trustee service (currently .ru and .su). The API charges the fee on
+     * top of those prices, and HostBill has no separate price for it. Any other TLD, including
+     * those where the service is optional, comes back unchanged.
+     *
+     * Returns null when the fee is missing or in another currency than the price: importing the
+     * price without it would sell the domain at a loss.
+     */
+    private function _withTrusteeFee($row)
+    {
+        if (empty($row['trusteerequired'])) {
+            return $row;
+        }
+
+        $fees = isset($row['pricing']['trustee']) ? $row['pricing']['trustee'] : [];
+        if (!$fees) {
+            return null;
+        }
+
+        foreach (['registration', 'renew', 'transfer'] as $type) {
+            foreach (isset($row['pricing'][$type]) ? $row['pricing'][$type] : [] as $period => $price) {
+                if ($price <= 0) {
+                    continue; // a price of 0 means the operation is not sold
+                }
+                if ((isset($row['currencies'][$type]) ? $row['currencies'][$type] : '') !== (isset($row['currencies']['trustee']) ? $row['currencies']['trustee'] : '')) {
+                    return null;
+                }
+
+                // For a term that is not listed the API multiplies the shortest term's fee.
+                // The list is sorted by term, so that is the first one.
+                $fee = isset($fees[$period]) ? $fees[$period] : reset($fees) * $period;
+
+                $row['pricing'][$type][$period] = number_format($price + $fee, 4, '.', '');
+            }
+        }
+
+        return $row;
+    }
 
     /**
      * Format contact data for API
