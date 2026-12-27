@@ -64,6 +64,8 @@ Domain names will be listed. You can match customers and products and import the
 Go to Extras -> Import -> TLD Prices, Create a profile.
 Carefully fill in the rates and other settings.
 
+Where the trustee service is mandatory (currently .ru and .su), the imported registration, renewal and transfer prices include the trustee fee, and the module orders the service with every registration and transfer. Prices of TLDs where the service is optional do not change.
+
 ![img_2.png](img_2.png)
 
 # Domain Query Settings

@@ -65,6 +65,8 @@ Alan adları listelenecektir.  Müşteri ve ürün eşleştirip içe aktarım ya
 Ekstralar -> İçeri aktar ->TLD fiyatlarını seçin, Bir profil oluşturun. 
 Dikkatlice oranları ve diğer ayarları doldurun.
 
+Vekillik (trustee) hizmetinin zorunlu olduğu uzantılarda (şu anda .ru ve .su) aktarılan kayıt, yenileme ve transfer fiyatına vekillik ücreti dahildir; modül her kayıt ve transferde bu hizmeti ister. Hizmetin isteğe bağlı olduğu uzantıların fiyatı değişmez.
+
 ![img_2.png](img_2.png)
 
 
